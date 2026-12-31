@@ -1,5 +1,7 @@
 """Anonymous matching, session controls, and privacy-preserving message relay."""
 
+import asyncio
+
 from aiogram import Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
@@ -8,14 +10,22 @@ from aiogram.types import Message
 from app.config import load_settings
 from app.database.rate_limits import allow_action
 from app.database.db import (
+    block_active_partner,
     enqueue_or_match,
-    get_active_partner,
+    get_active_chat,
     leave_queue_or_session,
     report_active_partner,
-    block_active_partner,
 )
 
 router = Router()
+
+# A session lock serializes relay and session-ending actions in this bot process.
+# The database session ID is checked again after acquiring the lock.
+_session_locks: dict[int, asyncio.Lock] = {}
+
+
+def _session_lock(session_id: int) -> asyncio.Lock:
+    return _session_locks.setdefault(session_id, asyncio.Lock())
 
 
 async def _notify_partner(bot, partner_id: int | None, text: str) -> None:
@@ -66,8 +76,13 @@ async def handle_find(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
-    allowed, _ = await allow_action(settings.database_path, message.from_user.id, "find", 5)
+    allowed, remaining = await allow_action(
+        settings.database_path, message.from_user.id, "find", 5
+    )
     if not allowed:
+        await message.answer(
+            f"Please wait {max(1, int(remaining + 0.999))} second(s) before using /find again."
+        )
         return
     result = await enqueue_or_match(settings.database_path, message.from_user.id)
     await _present_match_result(message, result)
@@ -78,16 +93,32 @@ async def handle_next(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
-    allowed, _ = await allow_action(settings.database_path, message.from_user.id, "next", 5)
+    allowed, remaining = await allow_action(
+        settings.database_path, message.from_user.id, "next", 5
+    )
     if not allowed:
-        return
-    ended = await leave_queue_or_session(settings.database_path, message.from_user.id)
-    if ended["status"] == "session_ended":
-        await _notify_partner(
-            message.bot,
-            ended.get("partner_id"),
-            "Your chat partner has ended this chat. You can use /find to meet someone new.",
+        await message.answer(
+            f"Please wait {max(1, int(remaining + 0.999))} second(s) before using /next again."
         )
+        return
+
+    active = await get_active_chat(settings.database_path, message.from_user.id)
+    if active:
+        async with _session_lock(active["session_id"]):
+            current = await get_active_chat(settings.database_path, message.from_user.id)
+            if current and current["session_id"] == active["session_id"]:
+                ended = await leave_queue_or_session(
+                    settings.database_path, message.from_user.id
+                )
+                if ended["status"] == "session_ended":
+                    await _notify_partner(
+                        message.bot,
+                        ended.get("partner_id"),
+                        "Your chat partner has ended this chat. You can use /find to meet someone new.",
+                    )
+    else:
+        await leave_queue_or_session(settings.database_path, message.from_user.id)
+
     result = await enqueue_or_match(settings.database_path, message.from_user.id)
     await _present_match_result(message, result)
 
@@ -97,7 +128,19 @@ async def handle_stop(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
-    result = await leave_queue_or_session(settings.database_path, message.from_user.id)
+    active = await get_active_chat(settings.database_path, message.from_user.id)
+    if active:
+        async with _session_lock(active["session_id"]):
+            current = await get_active_chat(settings.database_path, message.from_user.id)
+            if current and current["session_id"] == active["session_id"]:
+                result = await leave_queue_or_session(
+                    settings.database_path, message.from_user.id
+                )
+            else:
+                result = {"status": "not_in_chat"}
+    else:
+        result = await leave_queue_or_session(settings.database_path, message.from_user.id)
+
     if result["status"] == "session_ended":
         await _notify_partner(
             message.bot,
@@ -114,13 +157,21 @@ async def handle_report(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
-    result = await report_active_partner(settings.database_path, message.from_user.id)
+    active = await get_active_chat(settings.database_path, message.from_user.id)
+    if active:
+        async with _session_lock(active["session_id"]):
+            current = await get_active_chat(settings.database_path, message.from_user.id)
+            if current and current["session_id"] == active["session_id"]:
+                result = await report_active_partner(
+                    settings.database_path, message.from_user.id
+                )
+            else:
+                result = {"status": "not_in_chat"}
+    else:
+        result = await report_active_partner(settings.database_path, message.from_user.id)
+
     if result["status"] == "reported":
-        await _notify_partner(
-            message.bot,
-            result.get("partner_id"),
-            "This chat has ended.",
-        )
+        await _notify_partner(message.bot, result.get("partner_id"), "This chat has ended.")
         await message.answer(
             "Your report has been submitted. The chat has ended. "
             "Thank you for helping keep Mivelo safer."
@@ -134,13 +185,21 @@ async def handle_block(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
-    result = await block_active_partner(settings.database_path, message.from_user.id)
+    active = await get_active_chat(settings.database_path, message.from_user.id)
+    if active:
+        async with _session_lock(active["session_id"]):
+            current = await get_active_chat(settings.database_path, message.from_user.id)
+            if current and current["session_id"] == active["session_id"]:
+                result = await block_active_partner(
+                    settings.database_path, message.from_user.id
+                )
+            else:
+                result = {"status": "not_in_chat"}
+    else:
+        result = await block_active_partner(settings.database_path, message.from_user.id)
+
     if result["status"] == "blocked":
-        await _notify_partner(
-            message.bot,
-            result.get("partner_id"),
-            "This chat has ended.",
-        )
+        await _notify_partner(message.bot, result.get("partner_id"), "This chat has ended.")
         await message.answer(
             "This user has been blocked. The chat has ended, and Mivelo will not match "
             "you with this account again."
@@ -151,17 +210,15 @@ async def handle_block(message: Message) -> None:
 
 @router.message()
 async def relay_chat_message(message: Message) -> None:
-    """Relay plain text only, without forwarding sender attribution."""
+    """Relay plain text only, while binding delivery to the original session."""
     if message.from_user is None:
         return
     settings = load_settings()
-    partner_id = await get_active_partner(settings.database_path, message.from_user.id)
-    if partner_id is None:
+    active = await get_active_chat(settings.database_path, message.from_user.id)
+    if active is None:
         await message.answer("You are not in an active chat. Send /find to meet someone.")
         return
 
-    # Restrict the MVP to plain text. Media, contacts, locations, live locations,
-    # polls, and other structured Telegram payloads can reveal identifying data.
     if message.text is None or message.forward_origin is not None:
         await message.answer(
             "For privacy, Mivelo currently accepts plain text messages only. "
@@ -170,34 +227,34 @@ async def relay_chat_message(message: Message) -> None:
         )
         return
 
-    allowed, remaining = await allow_action(
-        settings.database_path, message.from_user.id, "message", 1
-    )
-    if not allowed:
-        await message.answer(
-            f"Please wait {max(1, int(remaining + 0.999))} second(s) before sending another message."
-        )
-        return
+    # Hold the original session's lock through the Telegram API call. /stop,
+    # /next, /report, and /block use the same lock before ending that session.
+    async with _session_lock(active["session_id"]):
+        current = await get_active_chat(settings.database_path, message.from_user.id)
+        if (
+            current is None
+            or current["session_id"] != active["session_id"]
+            or current["partner_id"] != active["partner_id"]
+        ):
+            await message.answer(
+                "Your chat has changed or ended. Send /find if you want to meet someone new."
+            )
+            return
 
-    # Re-check immediately before delivery so a message is less likely to cross
-    # a concurrent /stop, /next, /report, or /block operation.
-    current_partner_id = await get_active_partner(
-        settings.database_path, message.from_user.id
-    )
-    if current_partner_id != partner_id:
-        await message.answer(
-            "Your chat has changed or ended. Send /find if you want to meet someone new."
+        allowed, remaining = await allow_action(
+            settings.database_path, message.from_user.id, "message", 1
         )
-        return
+        if not allowed:
+            await message.answer(
+                f"Please wait {max(1, int(remaining + 0.999))} second(s) before sending another message."
+            )
+            return
 
-    try:
-        await message.bot.copy_message(
-            chat_id=partner_id,
-            from_chat_id=message.chat.id,
-            message_id=message.message_id,
-        )
-    except TelegramAPIError:
-        # Avoid exposing internals or logging potentially sensitive message content.
-        await message.answer(
-            "This message could not be delivered. Please try again."
-        )
+        try:
+            await message.bot.copy_message(
+                chat_id=active["partner_id"],
+                from_chat_id=message.chat.id,
+                message_id=message.message_id,
+            )
+        except TelegramAPIError:
+            await message.answer("This message could not be delivered. Please try again.")
