@@ -16,6 +16,7 @@ Implemented on the `feat/mvp-registration-safety` branch:
 - `/find`, `/next`, and `/stop` chat controls.
 - `/report` and `/block` controls; blocked pairs are excluded from future matching.
 - Persistent per-user cooldowns for `/find`, `/next`, and relayed messages.
+- Confirmed `/delete_account` flow that ends an active chat and deletes the user's stored account, block/report, queue, and cooldown records.
 - Automated pytest suite and GitHub Actions workflow.
 
 The `main` branch has not been merged with this work. No production deployment is configured by this project branch.
@@ -31,6 +32,7 @@ The `main` branch has not been merged with this work. No production deployment i
 | `/profile` | Show the basic profile response |
 | `/settings` | Show the settings response |
 | `/help` | Show help |
+| `/delete_account` | Confirm and permanently delete the account's stored data |
 | `/report` | Report the active chat partner and end the chat |
 | `/block` | Block the active chat partner and end the chat |
 
@@ -116,7 +118,8 @@ Record each result and any error without sharing bot tokens, personal messages, 
 ## Privacy and safety limitations
 
 - The database stores Telegram IDs because the bot needs them for routing and moderation; it does not intentionally store Telegram usernames or profile names.
-- Reports store minimal participant/session metadata, not message text.
+- Reports store minimal participant/session metadata, not message text; deleting either involved account removes associated report rows.
+- `/delete_account` requires an explicit confirmation, ends any active session, removes account-linked records and cooldowns, and notifies the former chat partner without revealing the deletion reason.
 - The bot cannot prevent users from voluntarily sharing identifying details in text, images, contact cards, or other media. Test only with harmless content and warn users not to share sensitive information.
 - Copying a Telegram message avoids forwarding attribution, but it does not make user-supplied content anonymous if that content itself identifies the sender.
 - The 18+ step is self-declaration only, not independent age verification.
