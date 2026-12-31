@@ -24,7 +24,7 @@ HELP_TEXT = (
 
 NOT_RELEASED_TEXT = (
     "This feature is not available yet.\n\n"
-    "Anonymous matching and in-chat moderation are still under development. "
+    "In-chat moderation is still under development. "
     "No chat has been started or changed."
 )
 
@@ -73,6 +73,6 @@ async def handle_settings(message: Message) -> None:
     )
 
 
-@router.message(Command("find", "next", "stop", "report", "block"))
+@router.message(Command("report", "block"))
 async def handle_unreleased_command(message: Message) -> None:
     await message.answer(NOT_RELEASED_TEXT)
