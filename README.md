@@ -9,7 +9,7 @@ Mivelo is an early-stage Telegram bot for anonymous one-to-one conversations bet
 Implemented on the `feat/mvp-registration-safety` branch:
 
 - Minimal user registration using Telegram ID only.
-- 18+ self-declaration gate (this is not independent age verification).
+- 18+ self-declaration gate (this is not independent age verification); an under-18 denial is persisted and prevents another age prompt until account deletion.
 - Persistent SQLite matching queue and one-to-one chat sessions.
 - FIFO matching (oldest waiting eligible user first; not random matching).
 - Plain-text-only message relay using Telegram's copy operation rather than forwarding attribution.
@@ -133,7 +133,7 @@ Record each result and any error without sharing bot tokens, personal messages, 
 - Account deletion also removes the user's block and report history. This favors data deletion but means prior block relationships are not retained if the same Telegram account registers again.
 - The MVP rejects images, contact cards, locations, and other non-text payloads, as well as forwarded messages. It cannot prevent users from voluntarily sharing identifying details in plain text. Test only with harmless content and warn users not to share sensitive information.
 - Copying a Telegram message avoids forwarding attribution, but it does not make user-supplied content anonymous if that content itself identifies the sender.
-- The 18+ step is self-declaration only, not independent age verification.
+- The 18+ step is self-declaration only, not independent age verification. Choosing “I am under 18” is recorded on the account and blocks another age prompt until the account is deleted; this is a guardrail, not proof of age.
 - Matching is FIFO, not random.
 - The admin `/reports` inbox is a minimal metadata-only, read-only view. It is not a staffed review process and does not yet provide a production abuse-response policy.
 
