@@ -66,6 +66,9 @@ async def handle_help(message: Message) -> None:
 
 @router.message(Command("profile"))
 async def handle_profile(message: Message) -> None:
+    if message.chat.type != "private":
+        await message.answer("For privacy, use /profile in a private chat with Mivelo.")
+        return
     if message.from_user is None:
         return
 
@@ -76,6 +79,9 @@ async def handle_profile(message: Message) -> None:
 
 @router.message(Command("settings"))
 async def handle_settings(message: Message) -> None:
+    if message.chat.type != "private":
+        await message.answer("For privacy, use /settings in a private chat with Mivelo.")
+        return
     await message.answer(
         "There are no user preferences to change yet. "
         "Settings will appear when language and matching preferences are implemented."
@@ -84,6 +90,9 @@ async def handle_settings(message: Message) -> None:
 
 @router.message(Command("delete_account"))
 async def handle_delete_account(message: Message) -> None:
+    if message.chat.type != "private":
+        await message.answer("For privacy, use /delete_account in a private chat with Mivelo.")
+        return
     if message.from_user is None:
         return
 
@@ -115,6 +124,9 @@ async def handle_delete_account(message: Message) -> None:
 
 @router.callback_query(F.data.startswith("account:delete:"))
 async def handle_delete_account_confirmation(callback: CallbackQuery) -> None:
+    if callback.message is None or callback.message.chat.type != "private":
+        await callback.answer("Please manage your account in a private chat with Mivelo.", show_alert=True)
+        return
     if callback.data == "account:delete:cancel":
         await callback.answer("Account deletion cancelled.")
         if callback.message:
