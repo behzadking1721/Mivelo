@@ -102,3 +102,30 @@ def test_initialization_migrates_existing_users_table(tmp_path):
         assert user["is_adult_confirmed"] == 0
 
     asyncio.run(scenario())
+
+
+
+def test_re_registering_blocked_user_does_not_reset_block_or_age_state(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        await ensure_user(database_path, 765432)
+        assert await confirm_adult(database_path, 765432) is True
+
+        with sqlite3.connect(database_path) as connection:
+            connection.execute(
+                "UPDATE users SET is_blocked = 1 WHERE telegram_id = ?",
+                (765432,),
+            )
+
+        # /start calls ensure_user; an existing blocked account must remain blocked.
+        await ensure_user(database_path, 765432)
+        user = await get_user(database_path, 765432)
+
+        assert user is not None
+        assert user["is_blocked"] == 1
+        assert user["is_adult_confirmed"] == 1
+        assert await is_user_eligible(database_path, 765432) is False
+
+    asyncio.run(scenario())
