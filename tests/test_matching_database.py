@@ -138,3 +138,52 @@ def test_blocked_waiting_user_is_not_matched(tmp_path):
             assert queued_ids == [606]
 
     asyncio.run(scenario())
+
+
+def test_active_partner_lookup_returns_only_the_other_member(tmp_path):
+    from app.database.db import get_active_partner
+
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (707, 808):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+        await enqueue_or_match(database_path, 707)
+        await enqueue_or_match(database_path, 808)
+
+        assert await get_active_partner(database_path, 707) == 808
+        assert await get_active_partner(database_path, 808) == 707
+        assert await get_active_partner(database_path, 909) is None
+
+    asyncio.run(scenario())
+
+
+def test_concurrent_find_requests_do_not_create_duplicate_sessions(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (1001, 1002):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+
+        results = await asyncio.gather(
+            enqueue_or_match(database_path, 1001),
+            enqueue_or_match(database_path, 1002),
+        )
+        assert sorted(result["status"] for result in results) == ["matched", "waiting"] or sorted(result["status"] for result in results) == ["matched", "already_in_chat"]
+
+        with sqlite3.connect(database_path) as connection:
+            assert connection.execute(
+                "SELECT COUNT(*) FROM active_session_members"
+            ).fetchone()[0] == 2
+            assert connection.execute(
+                "SELECT COUNT(*) FROM chat_sessions WHERE ended_at IS NULL"
+            ).fetchone()[0] == 1
+            assert connection.execute(
+                "SELECT COUNT(*) FROM match_queue"
+            ).fetchone()[0] == 0
+
+    asyncio.run(scenario())
