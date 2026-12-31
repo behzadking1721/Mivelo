@@ -1,13 +1,18 @@
-"""Basic account and help commands."""
+"""Basic account, help, and privacy commands."""
 
 from typing import Any
 
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from app.config import load_settings
-from app.database.db import get_user
+from app.database.db import delete_user_account, get_user
 
 router = Router()
 
@@ -17,7 +22,8 @@ HELP_TEXT = (
     "/start - Register or return to Mivelo\n"
     "/help - Show this help\n"
     "/profile - View your Mivelo registration status\n"
-    "/settings - Check preference settings availability\n\n"
+    "/settings - Check preference settings availability\n"
+    "/delete_account - Permanently delete your Mivelo account data\n\n"
     "Matching: /find, /next, /stop\n"
     "Safety: /report to report your current partner, /block to block them.\n\n"
     "Messages are copied without Telegram forwarding attribution. Avoid sharing personal details."
@@ -72,3 +78,72 @@ async def handle_settings(message: Message) -> None:
         "There are no user preferences to change yet. "
         "Settings will appear when language and matching preferences are implemented."
     )
+
+
+@router.message(Command("delete_account"))
+async def handle_delete_account(message: Message) -> None:
+    if message.from_user is None:
+        return
+
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Yes, delete my account",
+                    callback_data=f"account:delete:{message.from_user.id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="Cancel",
+                    callback_data="account:delete:cancel",
+                )
+            ],
+        ]
+    )
+    await message.answer(
+        "Permanently delete your Mivelo account?\n\n"
+        "This removes your registration, queue entry, block/report records "
+        "associated with your account, and stored cooldowns. "
+        "Your current chat will end. This action cannot be undone. "
+        "Send /start later if you want to register again.",
+        reply_markup=keyboard,
+    )
+
+
+@router.callback_query(F.data.startswith("account:delete:"))
+async def handle_delete_account_confirmation(callback: CallbackQuery) -> None:
+    if callback.data == "account:delete:cancel":
+        await callback.answer("Account deletion cancelled.")
+        if callback.message:
+            await callback.message.edit_text("Account deletion cancelled.")
+        return
+
+    expected = f"account:delete:{callback.from_user.id}"
+    if callback.data != expected:
+        await callback.answer(
+            "This confirmation belongs to another account.",
+            show_alert=True,
+        )
+        return
+
+    settings = load_settings()
+    result = await delete_user_account(settings.database_path, callback.from_user.id)
+    await callback.answer("Account data deleted." if result["status"] == "deleted" else "Account not found.")
+    if callback.message:
+        await callback.message.edit_text(
+            "Your Mivelo account data has been deleted. "
+            "Send /start only if you choose to register again."
+            if result["status"] == "deleted"
+            else "No active Mivelo account was found."
+        )
+
+    if result.get("partner_id") is not None:
+        try:
+            await callback.bot.send_message(
+                result["partner_id"],
+                "Your chat partner has ended this chat.",
+            )
+        except Exception:
+            # Account deletion must not fail because partner notification failed.
+            pass
