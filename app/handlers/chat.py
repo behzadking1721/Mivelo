@@ -131,7 +131,7 @@ async def handle_stop(message: Message) -> None:
     settings = load_settings()
     active = await get_active_chat(settings.database_path, message.from_user.id)
     if active:
-        async with _session_lock(active["session_id"]):
+        async with session_lock(active["session_id"]):
             current = await get_active_chat(settings.database_path, message.from_user.id)
             if current and current["session_id"] == active["session_id"]:
                 result = await leave_queue_or_session(
@@ -160,7 +160,7 @@ async def handle_report(message: Message) -> None:
     settings = load_settings()
     active = await get_active_chat(settings.database_path, message.from_user.id)
     if active:
-        async with _session_lock(active["session_id"]):
+        async with session_lock(active["session_id"]):
             current = await get_active_chat(settings.database_path, message.from_user.id)
             if current and current["session_id"] == active["session_id"]:
                 result = await report_active_partner(
@@ -188,7 +188,7 @@ async def handle_block(message: Message) -> None:
     settings = load_settings()
     active = await get_active_chat(settings.database_path, message.from_user.id)
     if active:
-        async with _session_lock(active["session_id"]):
+        async with session_lock(active["session_id"]):
             current = await get_active_chat(settings.database_path, message.from_user.id)
             if current and current["session_id"] == active["session_id"]:
                 result = await block_active_partner(
@@ -230,7 +230,7 @@ async def relay_chat_message(message: Message) -> None:
 
     # Hold the original session's lock through the Telegram API call. /stop,
     # /next, /report, and /block use the same lock before ending that session.
-    async with _session_lock(active["session_id"]):
+    async with session_lock(active["session_id"]):
         current = await get_active_chat(settings.database_path, message.from_user.id)
         if (
             current is None
