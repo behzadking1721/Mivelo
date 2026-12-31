@@ -10,6 +10,8 @@ from app.database.db import (
     enqueue_or_match,
     get_active_partner,
     leave_queue_or_session,
+    report_active_partner,
+    block_active_partner,
 )
 
 router = Router()
@@ -95,6 +97,46 @@ async def handle_stop(message: Message) -> None:
         await message.answer("Your chat has ended. Use /find whenever you want to meet someone new.")
     else:
         await message.answer("You have left the waiting queue. You are not in an active chat.")
+
+
+@router.message(Command("report"))
+async def handle_report(message: Message) -> None:
+    if message.from_user is None:
+        return
+    settings = load_settings()
+    result = await report_active_partner(settings.database_path, message.from_user.id)
+    if result["status"] == "reported":
+        await _notify_partner(
+            message.bot,
+            result.get("partner_id"),
+            "This chat has ended.",
+        )
+        await message.answer(
+            "Your report has been submitted. The chat has ended. "
+            "Thank you for helping keep Mivelo safer."
+        )
+    else:
+        await message.answer("You are not in an active chat to report.")
+
+
+@router.message(Command("block"))
+async def handle_block(message: Message) -> None:
+    if message.from_user is None:
+        return
+    settings = load_settings()
+    result = await block_active_partner(settings.database_path, message.from_user.id)
+    if result["status"] == "blocked":
+        await _notify_partner(
+            message.bot,
+            result.get("partner_id"),
+            "This chat has ended.",
+        )
+        await message.answer(
+            "This user has been blocked. The chat has ended, and Mivelo will not match "
+            "you with this account again."
+        )
+    else:
+        await message.answer("You are not in an active chat to block.")
 
 
 @router.message()
