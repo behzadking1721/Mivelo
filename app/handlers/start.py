@@ -43,8 +43,8 @@ async def show_registered_menu(message: Message) -> None:
     await message.answer(
         "Welcome to Mivelo!\n\n"
         "Your 18+ self-declaration has been recorded. "
-        "Available commands: /help and /profile.\n"
-        "Anonymous matching is not released yet.\n\n"
+        "Available commands: /find, /next, /stop, /help and /profile.\n"
+        "Use /find to meet a chat partner.\n\n"
         "For your privacy, Mivelo stores only the Telegram ID needed "
         "to operate your account; it does not save your Telegram name "
         "or username in the user profile."
@@ -99,7 +99,7 @@ async def handle_adult_confirmation(callback: CallbackQuery) -> None:
         await callback.message.edit_text(
             "Welcome to Mivelo!\n\n"
             "Your 18+ self-declaration has been recorded. "
-            "Anonymous matching is still under development.\n\n"
+            "You can now use /find to meet a chat partner.\n\n"
             "Mivelo stores only the Telegram ID needed to operate your "
             "account; it does not save your Telegram name or username "
             "in the user profile."
