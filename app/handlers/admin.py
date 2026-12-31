@@ -15,6 +15,10 @@ async def handle_reports(message: Message) -> None:
     if message.from_user is None:
         return
 
+    if message.chat.type != "private":
+        await message.answer("For privacy, use /reports only in a private chat with Mivelo.")
+        return
+
     settings = load_settings()
     if message.from_user.id not in settings.admin_ids:
         await message.answer("This command is available to authorized Mivelo administrators only.")
