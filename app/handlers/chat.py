@@ -1,6 +1,7 @@
 """Anonymous matching, session controls, and privacy-preserving message relay."""
 
 import asyncio
+import logging
 import weakref
 
 from aiogram import Router
@@ -19,6 +20,7 @@ from app.database.db import (
 )
 
 router = Router()
+logger = logging.getLogger(__name__)
 
 # A session lock serializes relay and session-ending actions in this bot process.
 # The database session ID is checked again after acquiring the lock.
@@ -41,8 +43,9 @@ async def _notify_partner(bot, partner_id: int | None, text: str) -> None:
         return
     try:
         await bot.send_message(partner_id, text)
-    except TelegramAPIError:
-        # Never log message bodies or participant metadata.
+    except TelegramAPIError as exc:
+        # Log only the exception class; never log message bodies or participant IDs.
+        logger.warning("Partner notification failed (%s).", type(exc).__name__)
         return
 
 
@@ -276,5 +279,7 @@ async def relay_chat_message(message: Message) -> None:
                 from_chat_id=message.chat.id,
                 message_id=message.message_id,
             )
-        except TelegramAPIError:
+        except TelegramAPIError as exc:
+            # Keep delivery errors observable without logging message content or chat IDs.
+            logger.warning("Anonymous message delivery failed (%s).", type(exc).__name__)
             await message.answer("This message could not be delivered. Please try again.")
