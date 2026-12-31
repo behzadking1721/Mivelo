@@ -110,7 +110,7 @@ Use two Telegram accounts that you control. Start the local bot once, then:
 3. From account A, send `/find`; it should enter the waiting queue.
 4. From account B, send `/find`; both accounts should receive a connection message.
 5. Send harmless test text from A and verify it arrives in B; reply from B and verify it arrives in A.
-6. Send a harmless test photo and verify delivery.
+6. Send a harmless test photo, contact card, location, and forwarded text; each must be rejected with the plain-text-only privacy notice.
 7. Test `/next` and `/stop` in separate sessions.
 8. Test `/report` and `/block` only with accounts you control; after blocking, the pair should not match again.
 9. Send rapid repeated messages and repeated `/find`/`/next` commands to confirm cooldown behavior. Safety commands `/stop`, `/report`, and `/block` must remain available.
@@ -121,8 +121,9 @@ Record each result and any error without sharing bot tokens, personal messages, 
 
 - The database stores Telegram IDs because the bot needs them for routing and moderation; it does not intentionally store Telegram usernames or profile names.
 - Reports store minimal participant/session metadata, not message text; deleting either involved account removes associated report rows.
-- `/delete_account` requires an explicit confirmation, ends any active session, removes account-linked records and cooldowns, and notifies the former chat partner without revealing the deletion reason.
-- The bot cannot prevent users from voluntarily sharing identifying details in text, images, contact cards, or other media. Test only with harmless content and warn users not to share sensitive information.
+- `/delete_account` requires an explicit confirmation, serializes deletion with active-session message delivery, ends any active session, removes account-linked block/report records and cooldowns, and notifies the former chat partner without revealing the deletion reason.
+- Account deletion also removes the user's block and report history. This favors data deletion but means prior block relationships are not retained if the same Telegram account registers again.
+- The MVP rejects images, contact cards, locations, and other non-text payloads, as well as forwarded messages. It cannot prevent users from voluntarily sharing identifying details in plain text. Test only with harmless content and warn users not to share sensitive information.
 - Copying a Telegram message avoids forwarding attribution, but it does not make user-supplied content anonymous if that content itself identifies the sender.
 - The 18+ step is self-declaration only, not independent age verification.
 - Matching is FIFO, not random.
