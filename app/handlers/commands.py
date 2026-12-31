@@ -23,6 +23,7 @@ HELP_TEXT = (
     "Messages are copied without Telegram forwarding attribution. Avoid sharing personal details."
 )
 
+
 def build_profile_text(user: dict[str, Any] | None) -> str:
     """Build a privacy-minimal profile summary without exposing Telegram metadata."""
     if user is None:
@@ -31,16 +32,22 @@ def build_profile_text(user: dict[str, Any] | None) -> str:
     if user["is_blocked"] == 1:
         return "Your Mivelo account is currently unavailable."
 
+    age_confirmed = user["is_adult_confirmed"] == 1
     age_status = (
         "18+ self-declaration confirmed"
-        if user["is_adult_confirmed"] == 1
+        if age_confirmed
         else "18+ self-declaration not completed"
+    )
+    matching_status = (
+        "Anonymous matching: available with /find"
+        if age_confirmed
+        else "Anonymous matching: unavailable until you complete the 18+ self-declaration with /start"
     )
     return (
         "Your Mivelo profile\n\n"
-        f"Registration: active\n"
+        "Registration: active\n"
         f"Age status: {age_status}\n"
-        "Anonymous matching: available with /find"
+        f"{matching_status}"
     )
 
 
@@ -65,5 +72,3 @@ async def handle_settings(message: Message) -> None:
         "There are no user preferences to change yet. "
         "Settings will appear when language and matching preferences are implemented."
     )
-
-
