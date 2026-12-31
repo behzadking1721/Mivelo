@@ -38,12 +38,13 @@ The `main` branch has not been merged with this work. No production deployment i
 | `/delete_account` | Confirm and permanently delete the account's stored data |
 | `/report` | Report the active chat partner and end the chat |
 | `/block` | Block the active chat partner and end the chat |
+| `/reports` | Admin-only, private-chat inbox for recent moderation report metadata |
 
 ## Admin moderation inbox
 
 The optional `/reports` command is restricted to numeric Telegram user IDs listed in the private local `.env` setting `ADMIN_IDS` (comma-separated). Leave it empty to disable admin access. Never commit real administrator IDs or `.env`.
 
-The inbox shows only report ID, reporter ID, reported ID, session ID, and timestamp, limited to the 10 most recent reports. It does not expose message text, usernames, or profile names. A report does not automatically ban an account; this MVP inbox is read-only and does not yet provide a review-status workflow or sanction controls. Access should be granted only to trusted moderators.
+The inbox is available only in a private chat with the bot. It shows only report ID, reporter ID, reported ID, session ID, and timestamp, limited to the 10 most recent reports. It does not expose message text, usernames, or profile names. A report does not automatically ban an account; this MVP inbox is read-only and does not yet provide a review-status workflow or sanction controls. Access should be granted only to trusted moderators.
 
 ## Technology
 
