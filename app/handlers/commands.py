@@ -25,7 +25,7 @@ HELP_TEXT = (
 NOT_RELEASED_TEXT = (
     "This feature is not available yet.\n\n"
     "In-chat moderation is still under development. "
-    "No chat has been started or changed."
+    "This command does not change your current chat."
 )
 
 
