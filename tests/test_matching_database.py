@@ -7,6 +7,7 @@ from app.database.db import (
     confirm_adult,
     enqueue_or_match,
     ensure_user,
+    get_active_chat,
     initialize_database,
     leave_queue_or_session,
 )
@@ -185,5 +186,32 @@ def test_concurrent_find_requests_do_not_create_duplicate_sessions(tmp_path):
             assert connection.execute(
                 "SELECT COUNT(*) FROM match_queue"
             ).fetchone()[0] == 0
+
+    asyncio.run(scenario())
+
+
+
+def test_active_chat_returns_both_session_and_partner_ids(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (1111, 2222):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+
+        await enqueue_or_match(database_path, 1111)
+        matched = await enqueue_or_match(database_path, 2222)
+
+        assert await get_active_chat(database_path, 1111) == {
+            "session_id": matched["session_id"],
+            "partner_id": 2222,
+        }
+        assert await get_active_chat(database_path, 2222) == {
+            "session_id": matched["session_id"],
+            "partner_id": 1111,
+        }
+        await leave_queue_or_session(database_path, 1111)
+        assert await get_active_chat(database_path, 2222) is None
 
     asyncio.run(scenario())
