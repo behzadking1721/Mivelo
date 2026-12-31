@@ -1,6 +1,7 @@
 """Anonymous matching, session controls, and privacy-preserving message relay."""
 
 import asyncio
+import weakref
 
 from aiogram import Router
 from aiogram.exceptions import TelegramAPIError
@@ -21,10 +22,10 @@ router = Router()
 
 # A session lock serializes relay and session-ending actions in this bot process.
 # The database session ID is checked again after acquiring the lock.
-_session_locks: dict[int, asyncio.Lock] = {}
+_session_locks: weakref.WeakValueDictionary[int, asyncio.Lock] = weakref.WeakValueDictionary()
 
 
-def _session_lock(session_id: int) -> asyncio.Lock:
+def session_lock(session_id: int) -> asyncio.Lock:
     return _session_locks.setdefault(session_id, asyncio.Lock())
 
 
@@ -104,7 +105,7 @@ async def handle_next(message: Message) -> None:
 
     active = await get_active_chat(settings.database_path, message.from_user.id)
     if active:
-        async with _session_lock(active["session_id"]):
+        async with session_lock(active["session_id"]):
             current = await get_active_chat(settings.database_path, message.from_user.id)
             if current and current["session_id"] == active["session_id"]:
                 ended = await leave_queue_or_session(
