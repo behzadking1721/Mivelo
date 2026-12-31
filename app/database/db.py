@@ -21,7 +21,8 @@ async def initialize_database(database_path: Path) -> None:
                 is_adult_confirmed INTEGER NOT NULL DEFAULT 0,
                 is_blocked INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                adult_confirmed_at TEXT
+                adult_confirmed_at TEXT,
+                age_denied_at TEXT
             )
             """
         )
@@ -32,6 +33,8 @@ async def initialize_database(database_path: Path) -> None:
         existing_columns = {row[1] for row in columns}
         if "adult_confirmed_at" not in existing_columns:
             await db.execute("ALTER TABLE users ADD COLUMN adult_confirmed_at TEXT")
+        if "age_denied_at" not in existing_columns:
+            await db.execute("ALTER TABLE users ADD COLUMN age_denied_at TEXT")
 
         await db.execute(
             """
@@ -114,7 +117,7 @@ async def get_user(database_path: Path, telegram_id: int) -> dict[str, Any] | No
         cursor = await db.execute(
             """
             SELECT telegram_id, is_adult_confirmed, is_blocked,
-                   created_at, adult_confirmed_at
+                   created_at, adult_confirmed_at, age_denied_at
             FROM users
             WHERE telegram_id = ?
             """,
@@ -132,6 +135,23 @@ async def confirm_adult(database_path: Path, telegram_id: int) -> bool:
             UPDATE users
             SET is_adult_confirmed = 1,
                 adult_confirmed_at = CURRENT_TIMESTAMP
+            WHERE telegram_id = ? AND is_blocked = 0 AND age_denied_at IS NULL
+            """,
+            (telegram_id,),
+        )
+        await db.commit()
+        return cursor.rowcount == 1
+
+
+async def deny_underage(database_path: Path, telegram_id: int) -> bool:
+    """Persist an under-18 denial and revoke any prior self-declaration."""
+    async with aiosqlite.connect(database_path) as db:
+        cursor = await db.execute(
+            """
+            UPDATE users
+            SET age_denied_at = CURRENT_TIMESTAMP,
+                is_adult_confirmed = 0,
+                adult_confirmed_at = NULL
             WHERE telegram_id = ? AND is_blocked = 0
             """,
             (telegram_id,),
@@ -147,6 +167,7 @@ async def is_user_eligible(database_path: Path, telegram_id: int) -> bool:
         user
         and user["is_adult_confirmed"] == 1
         and user["is_blocked"] == 0
+        and user["age_denied_at"] is None
     )
 
 
