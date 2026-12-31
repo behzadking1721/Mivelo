@@ -73,6 +73,3 @@ async def handle_settings(message: Message) -> None:
     )
 
 
-@router.message(Command("report", "block"))
-async def handle_unreleased_command(message: Message) -> None:
-    await message.answer(NOT_RELEASED_TEXT)
