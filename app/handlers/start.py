@@ -54,6 +54,9 @@ async def show_registered_menu(message: Message) -> None:
 
 @router.message(CommandStart())
 async def handle_start(message: Message) -> None:
+    if message.chat.type != "private":
+        await message.answer("Please open a private chat with Mivelo to register.")
+        return
     if message.from_user is None:
         return
 
@@ -90,6 +93,9 @@ async def handle_start(message: Message) -> None:
 
 @router.callback_query(F.data == "age:confirm")
 async def handle_adult_confirmation(callback: CallbackQuery) -> None:
+    if callback.message is None or callback.message.chat.type != "private":
+        await callback.answer("Please complete age confirmation in a private chat with Mivelo.", show_alert=True)
+        return
     settings = load_settings()
     telegram_id = callback.from_user.id
 
@@ -115,6 +121,9 @@ async def handle_adult_confirmation(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "age:deny")
 async def handle_underage_denial(callback: CallbackQuery) -> None:
+    if callback.message is None or callback.message.chat.type != "private":
+        await callback.answer("Please use Mivelo in a private chat.", show_alert=True)
+        return
     settings = load_settings()
     await deny_underage(settings.database_path, callback.from_user.id)
     await callback.answer(
