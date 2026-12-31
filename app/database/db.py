@@ -517,3 +517,25 @@ async def delete_user_account(
             "partner_id": partner_id,
         }
 
+
+
+
+async def get_recent_reports(
+    database_path: Path, limit: int = 10
+) -> list[dict[str, Any]]:
+    """Return a bounded list of report metadata without message content or profile data."""
+    if not 1 <= limit <= 50:
+        raise ValueError("Report limit must be between 1 and 50.")
+
+    async with aiosqlite.connect(database_path) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT report_id, reporter_id, reported_id, session_id, created_at
+            FROM user_reports
+            ORDER BY created_at DESC, report_id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        )
+        return [dict(row) for row in await cursor.fetchall()]
