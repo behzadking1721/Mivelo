@@ -20,12 +20,15 @@ def test_profile_reports_adult_self_declaration_without_personal_metadata():
     assert "2027-01-01" not in text
 
 
-def test_profile_shows_incomplete_age_declaration():
+def test_profile_shows_matching_unavailable_until_age_declaration():
     text = build_profile_text(
         {"is_blocked": 0, "is_adult_confirmed": 0}
     )
 
     assert "18+ self-declaration not completed" in text
+    assert "matching: unavailable" in text
+    assert "/start" in text
+    assert "available with /find" not in text
 
 
 def test_profile_handles_missing_user():
