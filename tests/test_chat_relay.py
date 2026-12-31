@@ -16,7 +16,7 @@ from app.handlers import chat
 def _message(user_id, bot, *, text="hello", forward_origin=None):
     return SimpleNamespace(
         from_user=SimpleNamespace(id=user_id),
-        chat=SimpleNamespace(id=user_id),
+        chat=SimpleNamespace(id=user_id, type="private"),
         message_id=987,
         text=text,
         forward_origin=forward_origin,
