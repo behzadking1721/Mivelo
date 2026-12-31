@@ -8,7 +8,7 @@ Mivelo is an early-stage Telegram bot for anonymous one-to-one conversations bet
 
 Implemented on the `feat/mvp-registration-safety` branch:
 
-- Minimal user registration using Telegram ID only; onboarding, age confirmation, profile/settings, and account deletion are restricted to private chats.
+- All bot features are private-chat-only: onboarding, age confirmation, profile/settings, account deletion, chat commands, moderation commands, and message relay reject group/supergroup messages.
 - 18+ self-declaration gate (this is not independent age verification); an under-18 denial is persisted and prevents another age prompt until account deletion.
 - Persistent SQLite matching queue and one-to-one chat sessions.
 - FIFO matching (oldest waiting eligible user first; not random matching).
@@ -44,7 +44,7 @@ The `main` branch has not been merged with this work. No production deployment i
 
 The optional `/reports` command is restricted to numeric Telegram user IDs listed in the private local `.env` setting `ADMIN_IDS` (comma-separated). Leave it empty to disable admin access. Never commit real administrator IDs or `.env`.
 
-The inbox is available only in a private chat with the bot. Registration, age confirmation, profile/settings, and account deletion are also restricted to private chats. It shows only report ID, reporter ID, reported ID, session ID, and timestamp, limited to the 10 most recent reports. It does not expose message text, usernames, or profile names. A report does not automatically ban an account; this MVP inbox is read-only and does not yet provide a review-status workflow or sanction controls. Access should be granted only to trusted moderators.
+The inbox is available only in a private chat with the bot. All user-facing functionality—including registration, age confirmation, profile/settings, account deletion, `/find`, `/next`, `/stop`, `/report`, `/block`, and message relay—is restricted to private chats. Group and supergroup messages are rejected before database access. It shows only report ID, reporter ID, reported ID, session ID, and timestamp, limited to the 10 most recent reports. It does not expose message text, usernames, or profile names. A report does not automatically ban an account; this MVP inbox is read-only and does not yet provide a review-status workflow or sanction controls. Access should be granted only to trusted moderators.
 
 ## Technology
 
