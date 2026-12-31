@@ -43,7 +43,8 @@ async def show_registered_menu(message: Message) -> None:
     await message.answer(
         "Welcome to Mivelo!\n\n"
         "Your 18+ self-declaration has been recorded. "
-        "You can use the service once anonymous matching is released.\n\n"
+        "Available commands: /help and /profile.\n"
+        "Anonymous matching is not released yet.\n\n"
         "For your privacy, Mivelo stores only the Telegram ID needed "
         "to operate your account; it does not save your Telegram name "
         "or username in the user profile."
