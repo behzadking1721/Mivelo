@@ -3,6 +3,7 @@
 from typing import Any
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.types import (
     CallbackQuery,
@@ -144,6 +145,6 @@ async def handle_delete_account_confirmation(callback: CallbackQuery) -> None:
                 result["partner_id"],
                 "Your chat partner has ended this chat.",
             )
-        except Exception:
+        except TelegramAPIError:
             # Account deletion must not fail because partner notification failed.
             pass
