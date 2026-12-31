@@ -21,12 +21,16 @@ def create_backup(database_path: Path, backup_directory: Path) -> Path:
         raise ValueError("Backup destination must differ from the source database.")
 
     try:
-        with sqlite3.connect(source_path, timeout=30) as source:
-            with sqlite3.connect(destination_path) as destination:
-                source.backup(destination)
-                result = destination.execute("PRAGMA integrity_check").fetchone()
-                if result is None or result[0] != "ok":
-                    raise sqlite3.DatabaseError("Backup integrity check failed.")
+        source = sqlite3.connect(source_path, timeout=30)
+        destination = sqlite3.connect(destination_path)
+        try:
+            source.backup(destination)
+            result = destination.execute("PRAGMA integrity_check").fetchone()
+            if result is None or result[0] != "ok":
+                raise sqlite3.DatabaseError("Backup integrity check failed.")
+        finally:
+            destination.close()
+            source.close()
         try:
             destination_path.chmod(0o600)
         except OSError:
