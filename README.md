@@ -12,7 +12,9 @@ Implemented on the `feat/mvp-registration-safety` branch:
 - 18+ self-declaration gate (this is not independent age verification).
 - Persistent SQLite matching queue and one-to-one chat sessions.
 - FIFO matching (oldest waiting eligible user first; not random matching).
-- Plain-text-only message relay using Telegram's copy operation rather than forwarding attribution.\n- Rejection of media/structured payloads and forwarded messages in the MVP.\n- A pre-delivery active-partner recheck to reduce delivery after a chat has ended.
+- Plain-text-only message relay using Telegram's copy operation rather than forwarding attribution.
+- Rejection of media/structured payloads and forwarded messages in the MVP.
+- A pre-delivery active-partner recheck to reduce delivery after a chat has ended.
 - `/find`, `/next`, and `/stop` chat controls.
 - `/report` and `/block` controls; blocked pairs are excluded from future matching.
 - Persistent per-user cooldowns for `/find`, `/next`, and relayed messages.
