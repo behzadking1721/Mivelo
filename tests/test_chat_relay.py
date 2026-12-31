@@ -4,6 +4,9 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from aiogram.exceptions import TelegramAPIError
+from aiogram.methods import CopyMessage, SendMessage
+
 from app.database.db import (
     confirm_adult,
     enqueue_or_match,
@@ -178,3 +181,63 @@ def test_session_lock_is_shared_per_session_and_separate_between_sessions():
 
     assert first is same
     assert first is not other
+
+
+
+def test_relay_handles_telegram_delivery_error_without_exposing_details(tmp_path, monkeypatch, caplog):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (707, 708):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+        await enqueue_or_match(database_path, 707)
+        await enqueue_or_match(database_path, 708)
+
+        monkeypatch.setattr(
+            chat,
+            "load_settings",
+            lambda: SimpleNamespace(database_path=database_path),
+        )
+        bot = SimpleNamespace(
+            copy_message=AsyncMock(
+                side_effect=TelegramAPIError(
+                    method=CopyMessage(chat_id=707, from_chat_id=708, message_id=987),
+                    message="temporary transport failure with private details",
+                )
+            )
+        )
+        message = _message(708, bot)
+
+        await chat.relay_chat_message(message)
+
+        bot.copy_message.assert_awaited_once()
+        message.answer.assert_awaited_once_with(
+            "This message could not be delivered. Please try again."
+        )
+
+    asyncio.run(scenario())
+    assert "Anonymous message delivery failed (TelegramAPIError)." in caplog.text
+    assert "private details" not in caplog.text
+    assert "708" not in caplog.text
+
+
+def test_partner_notification_failure_is_swallowed_and_privacy_safe(caplog):
+    async def scenario():
+        bot = SimpleNamespace(
+            send_message=AsyncMock(
+                side_effect=TelegramAPIError(
+                    method=SendMessage(chat_id=909, text="private notification"),
+                    message="temporary transport failure with private details",
+                )
+            )
+        )
+        await chat._notify_partner(bot, 909, "private notification")
+
+        bot.send_message.assert_awaited_once_with(909, "private notification")
+
+    asyncio.run(scenario())
+    assert "Partner notification failed (TelegramAPIError)." in caplog.text
+    assert "private details" not in caplog.text
+    assert "909" not in caplog.text
