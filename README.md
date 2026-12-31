@@ -14,7 +14,7 @@ Implemented on the `feat/mvp-registration-safety` branch:
 - FIFO matching (oldest waiting eligible user first; not random matching).
 - Plain-text-only message relay using Telegram's copy operation rather than forwarding attribution.
 - Rejection of media/structured payloads and forwarded messages in the MVP.
-- A pre-delivery active-partner recheck to reduce delivery after a chat has ended.
+- Message routing bound to the original session ID, with per-session serialization of relay and end-session actions in a single bot process.
 - `/find`, `/next`, and `/stop` chat controls.
 - `/report` and `/block` controls; blocked pairs are excluded from future matching.
 - Persistent per-user cooldowns for `/find`, `/next`, and relayed messages.
