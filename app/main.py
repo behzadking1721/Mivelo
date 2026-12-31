@@ -10,6 +10,7 @@ from app.database.db import initialize_database
 from app.handlers.start import router as start_router
 from app.handlers.commands import router as commands_router
 from app.handlers.chat import router as chat_router
+from app.handlers.admin import router as admin_router
 
 
 async def main() -> None:
@@ -24,6 +25,7 @@ async def main() -> None:
     dispatcher = Dispatcher()
     dispatcher.include_router(start_router)
     dispatcher.include_router(commands_router)
+    dispatcher.include_router(admin_router)
     dispatcher.include_router(chat_router)
 
     try:
