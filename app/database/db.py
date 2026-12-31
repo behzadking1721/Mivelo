@@ -277,3 +277,22 @@ async def leave_queue_or_session(
             "session_id": session_id,
             "partner_id": peer[0] if peer else None,
         }
+
+
+async def get_active_partner(database_path: Path, telegram_id: int) -> int | None:
+    """Return only the other participant's Telegram ID for internal message routing."""
+    async with aiosqlite.connect(database_path) as db:
+        cursor = await db.execute(
+            """
+            SELECT peer.telegram_id
+            FROM active_session_members AS current
+            JOIN active_session_members AS peer
+              ON peer.session_id = current.session_id
+             AND peer.telegram_id != current.telegram_id
+            WHERE current.telegram_id = ?
+            LIMIT 1
+            """,
+            (telegram_id,),
+        )
+        row = await cursor.fetchone()
+        return row[0] if row else None
