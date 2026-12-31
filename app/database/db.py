@@ -64,6 +64,34 @@ async def initialize_database(database_path: Path) -> None:
             """
         )
         await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_blocks (
+                blocker_id INTEGER NOT NULL,
+                blocked_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (blocker_id, blocked_id),
+                CHECK (blocker_id != blocked_id),
+                FOREIGN KEY (blocker_id) REFERENCES users(telegram_id) ON DELETE CASCADE,
+                FOREIGN KEY (blocked_id) REFERENCES users(telegram_id) ON DELETE CASCADE
+            )
+            """
+        )
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_reports (
+                report_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reporter_id INTEGER NOT NULL,
+                reported_id INTEGER NOT NULL,
+                session_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (reporter_id, reported_id, session_id),
+                FOREIGN KEY (reporter_id) REFERENCES users(telegram_id) ON DELETE CASCADE,
+                FOREIGN KEY (reported_id) REFERENCES users(telegram_id) ON DELETE CASCADE,
+                FOREIGN KEY (session_id) REFERENCES chat_sessions(session_id) ON DELETE CASCADE
+            )
+            """
+        )
+        await db.execute(
             "CREATE INDEX IF NOT EXISTS idx_match_queue_order ON match_queue(queued_at, telegram_id)"
         )
         await db.commit()
@@ -196,10 +224,15 @@ async def enqueue_or_match(database_path: Path, telegram_id: int) -> dict[str, A
               AND u.is_adult_confirmed = 1
               AND u.is_blocked = 0
               AND a.telegram_id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks b
+                  WHERE (b.blocker_id = ? AND b.blocked_id = q.telegram_id)
+                     OR (b.blocker_id = q.telegram_id AND b.blocked_id = ?)
+              )
             ORDER BY q.queued_at ASC, q.telegram_id ASC
             LIMIT 1
             """,
-            (telegram_id,),
+            (telegram_id, telegram_id, telegram_id),
         )
         candidate = await cursor.fetchone()
         if candidate is None:
@@ -296,3 +329,103 @@ async def get_active_partner(database_path: Path, telegram_id: int) -> int | Non
         )
         row = await cursor.fetchone()
         return row[0] if row else None
+
+
+
+async def report_active_partner(
+    database_path: Path, telegram_id: int
+) -> dict[str, Any]:
+    """Record a minimal report and end the active session atomically."""
+    async with aiosqlite.connect(database_path, timeout=30) as db:
+        await db.execute("PRAGMA foreign_keys = ON")
+        await db.execute("PRAGMA busy_timeout = 5000")
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            """
+            SELECT current.session_id, peer.telegram_id
+            FROM active_session_members AS current
+            JOIN active_session_members AS peer
+              ON peer.session_id = current.session_id
+             AND peer.telegram_id != current.telegram_id
+            WHERE current.telegram_id = ?
+            LIMIT 1
+            """,
+            (telegram_id,),
+        )
+        active = await cursor.fetchone()
+        if active is None:
+            await db.commit()
+            return {"status": "not_in_chat"}
+
+        session_id, partner_id = active
+        await db.execute(
+            """
+            INSERT OR IGNORE INTO user_reports
+                (reporter_id, reported_id, session_id)
+            VALUES (?, ?, ?)
+            """,
+            (telegram_id, partner_id, session_id),
+        )
+        await db.execute(
+            "UPDATE chat_sessions SET ended_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+            (session_id,),
+        )
+        await db.execute(
+            "DELETE FROM active_session_members WHERE session_id = ?",
+            (session_id,),
+        )
+        await db.commit()
+        return {
+            "status": "reported",
+            "partner_id": partner_id,
+            "session_id": session_id,
+        }
+
+
+async def block_active_partner(
+    database_path: Path, telegram_id: int
+) -> dict[str, Any]:
+    """Block the active partner and end the session atomically."""
+    async with aiosqlite.connect(database_path, timeout=30) as db:
+        await db.execute("PRAGMA foreign_keys = ON")
+        await db.execute("PRAGMA busy_timeout = 5000")
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            """
+            SELECT current.session_id, peer.telegram_id
+            FROM active_session_members AS current
+            JOIN active_session_members AS peer
+              ON peer.session_id = current.session_id
+             AND peer.telegram_id != current.telegram_id
+            WHERE current.telegram_id = ?
+            LIMIT 1
+            """,
+            (telegram_id,),
+        )
+        active = await cursor.fetchone()
+        if active is None:
+            await db.commit()
+            return {"status": "not_in_chat"}
+
+        session_id, partner_id = active
+        await db.execute(
+            """
+            INSERT OR IGNORE INTO user_blocks (blocker_id, blocked_id)
+            VALUES (?, ?)
+            """,
+            (telegram_id, partner_id),
+        )
+        await db.execute(
+            "UPDATE chat_sessions SET ended_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+            (session_id,),
+        )
+        await db.execute(
+            "DELETE FROM active_session_members WHERE session_id = ?",
+            (session_id,),
+        )
+        await db.commit()
+        return {
+            "status": "blocked",
+            "partner_id": partner_id,
+            "session_id": session_id,
+        }
