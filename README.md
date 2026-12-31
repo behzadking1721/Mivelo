@@ -21,6 +21,7 @@ Implemented on the `feat/mvp-registration-safety` branch:
 - Persistent per-user cooldowns for `/find`, `/next`, and relayed messages.
 - Confirmed `/delete_account` flow that ends an active chat and deletes the user's stored account, block/report, queue, and cooldown records.
 - Automated pytest suite and GitHub Actions workflow.
+- Telegram delivery failures return a generic user-facing error; operational warnings record only the exception class, not message content or participant IDs. Aiogram polling remains responsible for its polling/reconnect loop; full process-restart behavior still requires manual operational testing.
 
 The `main` branch has not been merged with this work. No production deployment is configured by this project branch.
 
