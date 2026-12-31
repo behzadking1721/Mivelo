@@ -140,6 +140,18 @@ Record each result and any error without sharing bot tokens, personal messages, 
 
 Do not launch publicly until real two-account testing, operational monitoring, age-assurance decisions, moderation procedures, privacy review, and deployment hardening are complete.
 
+## Database backups
+
+Create a consistent SQLite backup while the bot is running:
+
+```powershell
+python -m app.database.backup --database data/mivelo.db --destination D:\\MiveloBackups
+```
+
+The command uses SQLite's online backup API and verifies the resulting file with `PRAGMA integrity_check`. Each run creates a timestamped backup. The destination folder should be on a separate disk or trusted private storage; backups contain Telegram account IDs and moderation metadata, so restrict access and do not send them to public services. The repository ignores the local `backups/` directory.
+
+Backups are manual in this MVP; no automatic schedule or off-site upload is configured. To restore, stop the bot first, preserve the current database separately, then replace the database file with a verified backup and start the bot. Never restore while the bot is running.
+
 ## Secrets and local data
 
 - Keep credentials in `.env`; never commit tokens or API credentials.
