@@ -1,4 +1,4 @@
-"""Basic user commands available before anonymous matching is released."""
+"""Basic account and help commands."""
 
 from typing import Any
 
@@ -18,8 +18,8 @@ HELP_TEXT = (
     "/help - Show this help\n"
     "/profile - View your Mivelo registration status\n"
     "/settings - Check preference settings availability\n\n"
-    "Anonymous matching and moderation commands are not available yet. "
-    "Mivelo will clearly tell you when those features are released."
+    "Matching is available with /find, /next and /stop. "
+    "Reporting and blocking are being prepared and are not available yet."
 )
 
 NOT_RELEASED_TEXT = (
@@ -46,7 +46,7 @@ def build_profile_text(user: dict[str, Any] | None) -> str:
         "Your Mivelo profile\n\n"
         f"Registration: active\n"
         f"Age status: {age_status}\n"
-        "Anonymous matching: not released yet"
+        "Anonymous matching: available with /find"
     )
 
 
