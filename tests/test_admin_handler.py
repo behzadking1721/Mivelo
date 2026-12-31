@@ -10,6 +10,7 @@ from app.handlers import admin
 class FakeMessage:
     def __init__(self, user_id):
         self.from_user = SimpleNamespace(id=user_id) if user_id is not None else None
+        self.chat = SimpleNamespace(type="private")
         self.responses = []
 
     async def answer(self, text):
@@ -87,5 +88,23 @@ def test_reports_command_handles_empty_inbox(monkeypatch, tmp_path):
         message = FakeMessage(100)
         await admin.handle_reports(message)
         assert message.responses == ["There are no moderation reports yet."]
+
+    asyncio.run(scenario())
+
+
+
+def test_reports_command_rejects_group_chat_before_loading_settings(monkeypatch):
+    async def scenario():
+        message = FakeMessage(100)
+        message.chat.type = "group"
+
+        def unexpected_settings():
+            raise AssertionError("Settings must not be loaded for group requests.")
+
+        monkeypatch.setattr(admin, "load_settings", unexpected_settings)
+        await admin.handle_reports(message)
+
+        assert len(message.responses) == 1
+        assert "private chat" in message.responses[0].lower()
 
     asyncio.run(scenario())
