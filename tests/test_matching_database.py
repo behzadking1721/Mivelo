@@ -215,3 +215,106 @@ def test_active_chat_returns_both_session_and_partner_ids(tmp_path):
         assert await get_active_chat(database_path, 2222) is None
 
     asyncio.run(scenario())
+
+
+def test_waiting_queue_survives_database_reinitialization(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        await ensure_user(database_path, 3001)
+        await confirm_adult(database_path, 3001)
+        assert await enqueue_or_match(database_path, 3001) == {"status": "waiting"}
+
+        # Simulate a process restart: close all connections, then initialize again.
+        await initialize_database(database_path)
+
+        with sqlite3.connect(database_path) as connection:
+            queued = connection.execute(
+                "SELECT telegram_id FROM match_queue"
+            ).fetchall()
+        assert queued == [(3001,)]
+
+        # A new eligible user should still match with the person who was waiting.
+        await ensure_user(database_path, 3002)
+        await confirm_adult(database_path, 3002)
+        matched = await enqueue_or_match(database_path, 3002)
+        assert matched["status"] == "matched"
+        assert matched["partner_id"] == 3001
+
+    asyncio.run(scenario())
+
+
+def test_active_session_survives_database_reinitialization(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (4001, 4002):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+
+        await enqueue_or_match(database_path, 4001)
+        matched = await enqueue_or_match(database_path, 4002)
+        assert matched["status"] == "matched"
+
+        # Re-running initialization must not discard the active session.
+        await initialize_database(database_path)
+
+        assert await get_active_chat(database_path, 4001) == {
+            "session_id": matched["session_id"],
+            "partner_id": 4002,
+        }
+        assert await get_active_chat(database_path, 4002) == {
+            "session_id": matched["session_id"],
+            "partner_id": 4001,
+        }
+
+        # The restored session remains manageable after restart.
+        ended = await leave_queue_or_session(database_path, 4001)
+        assert ended == {
+            "status": "session_ended",
+            "session_id": matched["session_id"],
+            "partner_id": 4002,
+        }
+        assert await get_active_chat(database_path, 4002) is None
+
+    asyncio.run(scenario())
+
+
+def test_database_initialization_is_idempotent_for_existing_queue_and_sessions(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (5001, 5002, 5003):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+
+        await enqueue_or_match(database_path, 5001)
+        matched = await enqueue_or_match(database_path, 5002)
+        await enqueue_or_match(database_path, 5003)
+
+        await initialize_database(database_path)
+        await initialize_database(database_path)
+
+        with sqlite3.connect(database_path) as connection:
+            assert connection.execute(
+                "SELECT COUNT(*) FROM users"
+            ).fetchone()[0] == 3
+            assert connection.execute(
+                "SELECT COUNT(*) FROM chat_sessions WHERE ended_at IS NULL"
+            ).fetchone()[0] == 1
+            assert connection.execute(
+                "SELECT COUNT(*) FROM active_session_members"
+            ).fetchone()[0] == 2
+            assert connection.execute(
+                "SELECT COUNT(*) FROM match_queue"
+            ).fetchone()[0] == 1
+
+        assert await get_active_chat(database_path, 5001) == {
+            "session_id": matched["session_id"],
+            "partner_id": 5002,
+        }
+
+    asyncio.run(scenario())
