@@ -59,7 +59,8 @@ def test_reports_command_shows_metadata_only_to_admin(monkeypatch, tmp_path):
         assert "reported: 202" in output
         assert "session-7" in output
         assert "automatic bans" in output
-        assert "message text" in output.lower()
+        assert "message content" in output.lower()
+        assert "secret message" not in output.lower()
         assert "username" not in output.lower()
 
     asyncio.run(scenario())
