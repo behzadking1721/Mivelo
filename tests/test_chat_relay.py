@@ -1,4 +1,4 @@
-"""Tests for message relay without forwarding sender attribution."""
+"""Tests for privacy-conscious message relay behavior."""
 
 import asyncio
 from types import SimpleNamespace
@@ -13,7 +13,19 @@ from app.database.db import (
 from app.handlers import chat
 
 
-def test_relay_copies_message_to_active_partner_without_forwarding(tmp_path, monkeypatch):
+def _message(user_id, bot, *, text="hello", forward_origin=None):
+    return SimpleNamespace(
+        from_user=SimpleNamespace(id=user_id),
+        chat=SimpleNamespace(id=user_id),
+        message_id=987,
+        text=text,
+        forward_origin=forward_origin,
+        bot=bot,
+        answer=AsyncMock(),
+    )
+
+
+def test_relay_copies_plain_text_to_active_partner_without_forwarding(tmp_path, monkeypatch):
     database_path = tmp_path / "mivelo.db"
 
     async def scenario():
@@ -30,13 +42,7 @@ def test_relay_copies_message_to_active_partner_without_forwarding(tmp_path, mon
             lambda: SimpleNamespace(database_path=database_path),
         )
         bot = SimpleNamespace(copy_message=AsyncMock())
-        message = SimpleNamespace(
-            from_user=SimpleNamespace(id=202),
-            chat=SimpleNamespace(id=202),
-            message_id=987,
-            bot=bot,
-            answer=AsyncMock(),
-        )
+        message = _message(202, bot)
 
         await chat.relay_chat_message(message)
 
@@ -64,17 +70,100 @@ def test_relay_does_not_send_when_user_has_no_active_partner(tmp_path, monkeypat
             lambda: SimpleNamespace(database_path=database_path),
         )
         bot = SimpleNamespace(copy_message=AsyncMock())
-        message = SimpleNamespace(
-            from_user=SimpleNamespace(id=303),
-            chat=SimpleNamespace(id=303),
-            message_id=654,
-            bot=bot,
-            answer=AsyncMock(),
-        )
+        message = _message(303, bot)
 
         await chat.relay_chat_message(message)
 
         bot.copy_message.assert_not_awaited()
         message.answer.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
+def test_relay_rejects_non_text_payloads(tmp_path, monkeypatch):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (404, 405):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+        await enqueue_or_match(database_path, 404)
+        await enqueue_or_match(database_path, 405)
+
+        monkeypatch.setattr(
+            chat,
+            "load_settings",
+            lambda: SimpleNamespace(database_path=database_path),
+        )
+        bot = SimpleNamespace(copy_message=AsyncMock())
+        message = _message(405, bot, text=None)
+
+        await chat.relay_chat_message(message)
+
+        bot.copy_message.assert_not_awaited()
+        message.answer.assert_awaited_once()
+        assert "plain text" in message.answer.await_args.args[0]
+
+    asyncio.run(scenario())
+
+
+def test_relay_rejects_forwarded_text(tmp_path, monkeypatch):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (505, 506):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+        await enqueue_or_match(database_path, 505)
+        await enqueue_or_match(database_path, 506)
+
+        monkeypatch.setattr(
+            chat,
+            "load_settings",
+            lambda: SimpleNamespace(database_path=database_path),
+        )
+        bot = SimpleNamespace(copy_message=AsyncMock())
+        message = _message(506, bot, text="forwarded text", forward_origin=object())
+
+        await chat.relay_chat_message(message)
+
+        bot.copy_message.assert_not_awaited()
+        message.answer.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
+def test_relay_rechecks_chat_before_delivery(tmp_path, monkeypatch):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        await ensure_user(database_path, 606)
+        await ensure_user(database_path, 607)
+        await confirm_adult(database_path, 606)
+        await confirm_adult(database_path, 607)
+        await enqueue_or_match(database_path, 606)
+        await enqueue_or_match(database_path, 607)
+
+        monkeypatch.setattr(
+            chat,
+            "load_settings",
+            lambda: SimpleNamespace(database_path=database_path),
+        )
+        monkeypatch.setattr(
+            chat,
+            "get_active_partner",
+            AsyncMock(side_effect=[606, None]),
+        )
+        bot = SimpleNamespace(copy_message=AsyncMock())
+        message = _message(607, bot)
+
+        await chat.relay_chat_message(message)
+
+        bot.copy_message.assert_not_awaited()
+        message.answer.assert_awaited_once()
+        assert "changed or ended" in message.answer.await_args.args[0]
 
     asyncio.run(scenario())
