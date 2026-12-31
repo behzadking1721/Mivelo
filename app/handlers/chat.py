@@ -37,14 +37,17 @@ async def _present_match_result(message: Message, result: dict) -> None:
         )
     elif status == "matched":
         await message.answer(
-            "You are now connected to a chat partner. Send a message to begin.\n\n"
-            "Do not share personal details if you want to remain anonymous. "
-            "Use /next or /stop at any time."
+            "You are now connected to a chat partner. Send a text message to begin.\n\n"
+            "Privacy reminder: Mivelo does not reveal your Telegram profile through "
+            "message forwarding, but anything you write can identify you. Do not share "
+            "your name, phone number, address, accounts, links, or other personal details. "
+            "Only text messages are currently supported. Use /next or /stop at any time."
         )
         await _notify_partner(
             message.bot,
             result.get("partner_id"),
-            "You are now connected to a chat partner. Send a message to begin. "
+            "You are now connected to a chat partner. Send a text message to begin. "
+            "Remember not to share personal details. Only text messages are supported. "
             "Use /next or /stop at any time.",
         )
     elif status == "already_in_chat":
@@ -148,7 +151,7 @@ async def handle_block(message: Message) -> None:
 
 @router.message()
 async def relay_chat_message(message: Message) -> None:
-    """Copy message content without forwarding attribution or sender metadata."""
+    """Relay plain text only, without forwarding sender attribution."""
     if message.from_user is None:
         return
     settings = load_settings()
@@ -156,9 +159,37 @@ async def relay_chat_message(message: Message) -> None:
     if partner_id is None:
         await message.answer("You are not in an active chat. Send /find to meet someone.")
         return
-    allowed, _ = await allow_action(settings.database_path, message.from_user.id, "message", 1)
-    if not allowed:
+
+    # Restrict the MVP to plain text. Media, contacts, locations, live locations,
+    # polls, and other structured Telegram payloads can reveal identifying data.
+    if message.text is None or message.forward_origin is not None:
+        await message.answer(
+            "For privacy, Mivelo currently accepts plain text messages only. "
+            "Media, contacts, locations, and forwarded messages are not supported. "
+            "Please remove any personal details before sending text."
+        )
         return
+
+    allowed, remaining = await allow_action(
+        settings.database_path, message.from_user.id, "message", 1
+    )
+    if not allowed:
+        await message.answer(
+            f"Please wait {max(1, int(remaining + 0.999))} second(s) before sending another message."
+        )
+        return
+
+    # Re-check immediately before delivery so a message is less likely to cross
+    # a concurrent /stop, /next, /report, or /block operation.
+    current_partner_id = await get_active_partner(
+        settings.database_path, message.from_user.id
+    )
+    if current_partner_id != partner_id:
+        await message.answer(
+            "Your chat has changed or ended. Send /find if you want to meet someone new."
+        )
+        return
+
     try:
         await message.bot.copy_message(
             chat_id=partner_id,
@@ -168,5 +199,5 @@ async def relay_chat_message(message: Message) -> None:
     except TelegramAPIError:
         # Avoid exposing internals or logging potentially sensitive message content.
         await message.answer(
-            "This message could not be delivered. Please try a text message or another format."
+            "This message could not be delivered. Please try again."
         )
