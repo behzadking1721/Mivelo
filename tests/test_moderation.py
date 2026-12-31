@@ -123,3 +123,41 @@ def test_moderation_commands_without_active_chat_do_not_create_records(tmp_path)
             assert connection.execute("SELECT COUNT(*) FROM user_blocks").fetchone()[0] == 0
 
     asyncio.run(scenario())
+
+
+
+def test_single_report_does_not_automatically_ban_reported_user(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        for user_id in (808, 909, 1001):
+            await ensure_user(database_path, user_id)
+            await confirm_adult(database_path, user_id)
+
+        await enqueue_or_match(database_path, 808)
+        matched = await enqueue_or_match(database_path, 909)
+        await report_active_partner(database_path, 808)
+
+        # A report is retained as moderation metadata; it is not an automatic ban.
+        assert (await enqueue_or_match(database_path, 909))["status"] == "waiting"
+        next_match = await enqueue_or_match(database_path, 1001)
+
+        assert next_match == {
+            "status": "matched",
+            "session_id": next_match["session_id"],
+            "partner_id": 909,
+        }
+        assert next_match["session_id"] != matched["session_id"]
+
+        with sqlite3.connect(database_path) as connection:
+            assert connection.execute(
+                "SELECT COUNT(*) FROM user_reports WHERE reported_id = ?",
+                (909,),
+            ).fetchone()[0] == 1
+            assert connection.execute(
+                "SELECT is_blocked FROM users WHERE telegram_id = ?",
+                (909,),
+            ).fetchone()[0] == 0
+
+    asyncio.run(scenario())
