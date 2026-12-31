@@ -469,6 +469,17 @@ async def delete_user_account(
             "DELETE FROM match_queue WHERE telegram_id = ?",
             (telegram_id,),
         )
+        # Create the table if this account has never triggered a rate-limited action.
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_action_cooldowns (
+                telegram_id INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                last_allowed_at REAL NOT NULL,
+                PRIMARY KEY (telegram_id, action)
+            )
+            """
+        )
         # Cooldowns intentionally have no foreign key, so remove them explicitly.
         await db.execute(
             "DELETE FROM user_action_cooldowns WHERE telegram_id = ?",
