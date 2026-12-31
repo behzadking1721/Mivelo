@@ -154,8 +154,11 @@ def test_relay_rechecks_chat_before_delivery(tmp_path, monkeypatch):
         )
         monkeypatch.setattr(
             chat,
-            "get_active_partner",
-            AsyncMock(side_effect=[606, None]),
+            "get_active_chat",
+            AsyncMock(side_effect=[
+                {"session_id": 1, "partner_id": 606},
+                {"session_id": 2, "partner_id": 606},
+            ]),
         )
         bot = SimpleNamespace(copy_message=AsyncMock())
         message = _message(607, bot)
