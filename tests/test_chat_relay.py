@@ -170,3 +170,11 @@ def test_relay_rechecks_chat_before_delivery(tmp_path, monkeypatch):
         assert "changed or ended" in message.answer.await_args.args[0]
 
     asyncio.run(scenario())
+
+def test_session_lock_is_shared_per_session_and_separate_between_sessions():
+    first = chat.session_lock(9001)
+    same = chat.session_lock(9001)
+    other = chat.session_lock(9002)
+
+    assert first is same
+    assert first is not other
