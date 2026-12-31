@@ -429,3 +429,59 @@ async def block_active_partner(
             "partner_id": partner_id,
             "session_id": session_id,
         }
+
+
+async def delete_user_account(
+    database_path: Path, telegram_id: int
+) -> dict[str, Any]:
+    """Delete a user's stored account data and safely end any active session."""
+    async with aiosqlite.connect(database_path, timeout=30) as db:
+        await db.execute("PRAGMA foreign_keys = ON")
+        await db.execute("PRAGMA busy_timeout = 5000")
+        await db.execute("BEGIN IMMEDIATE")
+
+        cursor = await db.execute(
+            """
+            SELECT current.session_id, peer.telegram_id
+            FROM active_session_members AS current
+            JOIN active_session_members AS peer
+              ON peer.session_id = current.session_id
+             AND peer.telegram_id != current.telegram_id
+            WHERE current.telegram_id = ?
+            LIMIT 1
+            """,
+            (telegram_id,),
+        )
+        active = await cursor.fetchone()
+        partner_id = active[1] if active else None
+
+        if active:
+            await db.execute(
+                "UPDATE chat_sessions SET ended_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+                (active[0],),
+            )
+            await db.execute(
+                "DELETE FROM active_session_members WHERE session_id = ?",
+                (active[0],),
+            )
+
+        await db.execute(
+            "DELETE FROM match_queue WHERE telegram_id = ?",
+            (telegram_id,),
+        )
+        # Cooldowns intentionally have no foreign key, so remove them explicitly.
+        await db.execute(
+            "DELETE FROM user_action_cooldowns WHERE telegram_id = ?",
+            (telegram_id,),
+        )
+        cursor = await db.execute(
+            "DELETE FROM users WHERE telegram_id = ?",
+            (telegram_id,),
+        )
+        deleted = cursor.rowcount == 1
+        await db.commit()
+        return {
+            "status": "deleted" if deleted else "not_found",
+            "partner_id": partner_id,
+        }
+
