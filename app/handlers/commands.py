@@ -130,15 +130,18 @@ async def handle_delete_account_confirmation(callback: CallbackQuery) -> None:
         return
 
     settings = load_settings()
-    active = await get_active_chat(settings.database_path, callback.from_user.id)
-    if active:
-        async with session_lock(active["session_id"]):
-            # Re-read under the same lock used by message delivery and other
-            # session-ending actions before deleting the account.
-            await get_active_chat(settings.database_path, callback.from_user.id)
+    while True:
+        active = await get_active_chat(settings.database_path, callback.from_user.id)
+        if active is None:
             result = await delete_user_account(settings.database_path, callback.from_user.id)
-    else:
-        result = await delete_user_account(settings.database_path, callback.from_user.id)
+            break
+        async with session_lock(active["session_id"]):
+            current = await get_active_chat(settings.database_path, callback.from_user.id)
+            if current is None or current["session_id"] != active["session_id"]:
+                # The session changed while waiting; acquire the new session's lock.
+                continue
+            result = await delete_user_account(settings.database_path, callback.from_user.id)
+            break
     await callback.answer("Account data deleted." if result["status"] == "deleted" else "Account not found.")
     if callback.message:
         await callback.message.edit_text(
