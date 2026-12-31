@@ -13,7 +13,8 @@ from aiogram.types import (
 )
 
 from app.config import load_settings
-from app.database.db import delete_user_account, get_user
+from app.database.db import delete_user_account, get_active_chat, get_user
+from app.handlers.chat import session_lock
 
 router = Router()
 
@@ -129,7 +130,15 @@ async def handle_delete_account_confirmation(callback: CallbackQuery) -> None:
         return
 
     settings = load_settings()
-    result = await delete_user_account(settings.database_path, callback.from_user.id)
+    active = await get_active_chat(settings.database_path, callback.from_user.id)
+    if active:
+        async with session_lock(active["session_id"]):
+            # Re-read under the same lock used by message delivery and other
+            # session-ending actions before deleting the account.
+            await get_active_chat(settings.database_path, callback.from_user.id)
+            result = await delete_user_account(settings.database_path, callback.from_user.id)
+    else:
+        result = await delete_user_account(settings.database_path, callback.from_user.id)
     await callback.answer("Account data deleted." if result["status"] == "deleted" else "Account not found.")
     if callback.message:
         await callback.message.edit_text(
