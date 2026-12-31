@@ -17,6 +17,7 @@ Implemented on the `feat/mvp-registration-safety` branch:
 - Message routing bound to the original session ID, with per-session serialization of relay and end-session actions in a single bot process.
 - `/find`, `/next`, and `/stop` chat controls.
 - `/report` and `/block` controls; blocked pairs are excluded from future matching.
+- Admin-only, read-only `/reports` inbox showing at most 10 reports with minimal metadata; no message content and no automatic sanctions.
 - Persistent per-user cooldowns for `/find`, `/next`, and relayed messages.
 - Confirmed `/delete_account` flow that ends an active chat and deletes the user's stored account, block/report, queue, and cooldown records.
 - Automated pytest suite and GitHub Actions workflow.
@@ -37,6 +38,12 @@ The `main` branch has not been merged with this work. No production deployment i
 | `/delete_account` | Confirm and permanently delete the account's stored data |
 | `/report` | Report the active chat partner and end the chat |
 | `/block` | Block the active chat partner and end the chat |
+
+## Admin moderation inbox
+
+The optional `/reports` command is restricted to numeric Telegram user IDs listed in the private local `.env` setting `ADMIN_IDS` (comma-separated). Leave it empty to disable admin access. Never commit real administrator IDs or `.env`.
+
+The inbox shows only report ID, reporter ID, reported ID, session ID, and timestamp, limited to the 10 most recent reports. It does not expose message text, usernames, or profile names. A report does not automatically ban an account; this MVP inbox is read-only and does not yet provide a review-status workflow or sanction controls. Access should be granted only to trusted moderators.
 
 ## Technology
 
@@ -127,7 +134,7 @@ Record each result and any error without sharing bot tokens, personal messages, 
 - Copying a Telegram message avoids forwarding attribution, but it does not make user-supplied content anonymous if that content itself identifies the sender.
 - The 18+ step is self-declaration only, not independent age verification.
 - Matching is FIFO, not random.
-- The current moderation workflow does not yet include a staffed review process or a production abuse-response policy.
+- The admin `/reports` inbox is a minimal metadata-only, read-only view. It is not a staffed review process and does not yet provide a production abuse-response policy.
 
 Do not launch publicly until real two-account testing, operational monitoring, age-assurance decisions, moderation procedures, privacy review, and deployment hardening are complete.
 
