@@ -29,6 +29,13 @@ def session_lock(session_id: int) -> asyncio.Lock:
     return _session_locks.setdefault(session_id, asyncio.Lock())
 
 
+async def _require_private_chat(message: Message) -> bool:
+    if message.chat.type != "private":
+        await message.answer("Please use Mivelo in a private chat with the bot.")
+        return False
+    return True
+
+
 async def _notify_partner(bot, partner_id: int | None, text: str) -> None:
     if partner_id is None:
         return
@@ -74,6 +81,8 @@ async def _present_match_result(message: Message, result: dict) -> None:
 
 @router.message(Command("find"))
 async def handle_find(message: Message) -> None:
+    if not await _require_private_chat(message):
+        return
     if message.from_user is None:
         return
     settings = load_settings()
@@ -91,6 +100,8 @@ async def handle_find(message: Message) -> None:
 
 @router.message(Command("next"))
 async def handle_next(message: Message) -> None:
+    if not await _require_private_chat(message):
+        return
     if message.from_user is None:
         return
     settings = load_settings()
@@ -126,6 +137,8 @@ async def handle_next(message: Message) -> None:
 
 @router.message(Command("stop"))
 async def handle_stop(message: Message) -> None:
+    if not await _require_private_chat(message):
+        return
     if message.from_user is None:
         return
     settings = load_settings()
@@ -155,6 +168,8 @@ async def handle_stop(message: Message) -> None:
 
 @router.message(Command("report"))
 async def handle_report(message: Message) -> None:
+    if not await _require_private_chat(message):
+        return
     if message.from_user is None:
         return
     settings = load_settings()
@@ -183,6 +198,8 @@ async def handle_report(message: Message) -> None:
 
 @router.message(Command("block"))
 async def handle_block(message: Message) -> None:
+    if not await _require_private_chat(message):
+        return
     if message.from_user is None:
         return
     settings = load_settings()
@@ -212,6 +229,8 @@ async def handle_block(message: Message) -> None:
 @router.message()
 async def relay_chat_message(message: Message) -> None:
     """Relay plain text only, while binding delivery to the original session."""
+    if not await _require_private_chat(message):
+        return
     if message.from_user is None:
         return
     settings = load_settings()
