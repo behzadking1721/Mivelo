@@ -173,7 +173,7 @@ def test_concurrent_find_requests_do_not_create_duplicate_sessions(tmp_path):
             enqueue_or_match(database_path, 1001),
             enqueue_or_match(database_path, 1002),
         )
-        assert sorted(result["status"] for result in results) == ["matched", "waiting"] or sorted(result["status"] for result in results) == ["matched", "already_in_chat"]
+        assert sorted(result["status"] for result in results) == ["matched", "waiting"]
 
         with sqlite3.connect(database_path) as connection:
             assert connection.execute(
