@@ -18,16 +18,10 @@ HELP_TEXT = (
     "/help - Show this help\n"
     "/profile - View your Mivelo registration status\n"
     "/settings - Check preference settings availability\n\n"
-    "Matching is available with /find, /next and /stop. "
-    "Reporting and blocking are being prepared and are not available yet."
+    "Matching: /find, /next, /stop\n"
+    "Safety: /report to report your current partner, /block to block them.\n\n"
+    "Messages are copied without Telegram forwarding attribution. Avoid sharing personal details."
 )
-
-NOT_RELEASED_TEXT = (
-    "This feature is not available yet.\n\n"
-    "In-chat moderation is still under development. "
-    "This command does not change your current chat."
-)
-
 
 def build_profile_text(user: dict[str, Any] | None) -> str:
     """Build a privacy-minimal profile summary without exposing Telegram metadata."""
