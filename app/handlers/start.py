@@ -12,6 +12,7 @@ from aiogram.types import (
 from app.config import load_settings
 from app.database.db import (
     confirm_adult,
+    deny_underage,
     ensure_user,
     get_user,
     is_user_eligible,
@@ -67,6 +68,12 @@ async def handle_start(message: Message) -> None:
         )
         return
 
+    if user["age_denied_at"] is not None:
+        await message.answer(
+            "Access is unavailable because Mivelo is an adults-only service."
+        )
+        return
+
     if await is_user_eligible(settings.database_path, telegram_id):
         await show_registered_menu(message)
         return
@@ -108,6 +115,8 @@ async def handle_adult_confirmation(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "age:deny")
 async def handle_underage_denial(callback: CallbackQuery) -> None:
+    settings = load_settings()
+    await deny_underage(settings.database_path, callback.from_user.id)
     await callback.answer(
         "Mivelo is available only to people aged 18 or older.",
         show_alert=True,
