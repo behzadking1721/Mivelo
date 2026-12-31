@@ -3,6 +3,7 @@
 import asyncio
 import sqlite3
 
+from app.database.rate_limits import allow_action
 from app.database.db import (
     confirm_adult,
     delete_user_account,
@@ -24,12 +25,9 @@ def test_delete_account_ends_active_chat_and_cleans_user_data(tmp_path):
         await enqueue_or_match(database_path, 101)
         matched = await enqueue_or_match(database_path, 202)
 
+        await allow_action(database_path, 101, "find", 5, now=100)
+
         with sqlite3.connect(database_path) as connection:
-            connection.execute(
-                "INSERT INTO user_action_cooldowns "
-                "(telegram_id, action, last_allowed_at) VALUES (?, ?, ?)",
-                (101, "find", 100.0),
-            )
             connection.execute(
                 "INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (?, ?)",
                 (202, 101),
