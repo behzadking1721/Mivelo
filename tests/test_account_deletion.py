@@ -2,6 +2,8 @@
 
 import asyncio
 import sqlite3
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from app.database.rate_limits import allow_action
 from app.database.db import (
@@ -94,5 +96,59 @@ def test_delete_unknown_account_is_safe(tmp_path):
         await initialize_database(database_path)
         result = await delete_user_account(database_path, 404)
         assert result == {"status": "not_found", "partner_id": None}
+
+    asyncio.run(scenario())
+
+
+
+def test_account_deletion_waits_for_in_flight_session_delivery_lock(monkeypatch):
+    from app.handlers import chat, commands
+
+    async def scenario():
+        session_id = 7001
+        lock_held = asyncio.Event()
+        release_lock = asyncio.Event()
+        handler_reached_session = asyncio.Event()
+
+        async def active_chat(*args):
+            handler_reached_session.set()
+            return {"session_id": session_id, "partner_id": 808}
+
+        delete_account = AsyncMock(
+            return_value={"status": "deleted", "partner_id": None}
+        )
+        monkeypatch.setattr(commands, "load_settings", lambda: SimpleNamespace(database_path="unused"))
+        monkeypatch.setattr(commands, "get_active_chat", active_chat)
+        monkeypatch.setattr(commands, "delete_user_account", delete_account)
+
+        callback = SimpleNamespace(
+            data="account:delete:707",
+            from_user=SimpleNamespace(id=707),
+            answer=AsyncMock(),
+            message=SimpleNamespace(edit_text=AsyncMock()),
+            bot=SimpleNamespace(send_message=AsyncMock()),
+        )
+
+        async def hold_session_lock():
+            async with chat.session_lock(session_id):
+                lock_held.set()
+                await release_lock.wait()
+
+        holder = asyncio.create_task(hold_session_lock())
+        await lock_held.wait()
+
+        deletion = asyncio.create_task(
+            commands.handle_delete_account_confirmation(callback)
+        )
+        await handler_reached_session.wait()
+        await asyncio.sleep(0)
+        delete_account.assert_not_awaited()
+
+        release_lock.set()
+        await asyncio.gather(holder, deletion)
+
+        delete_account.assert_awaited_once_with("unused", 707)
+        callback.answer.assert_awaited_once_with("Account data deleted.")
+        callback.message.edit_text.assert_awaited_once()
 
     asyncio.run(scenario())
