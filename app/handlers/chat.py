@@ -6,6 +6,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 
 from app.config import load_settings
+from app.database.rate_limits import allow_action
 from app.database.db import (
     enqueue_or_match,
     get_active_partner,
@@ -62,6 +63,9 @@ async def handle_find(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
+    allowed, _ = await allow_action(settings.database_path, message.from_user.id, "find", 5)
+    if not allowed:
+        return
     result = await enqueue_or_match(settings.database_path, message.from_user.id)
     await _present_match_result(message, result)
 
@@ -71,6 +75,9 @@ async def handle_next(message: Message) -> None:
     if message.from_user is None:
         return
     settings = load_settings()
+    allowed, _ = await allow_action(settings.database_path, message.from_user.id, "next", 5)
+    if not allowed:
+        return
     ended = await leave_queue_or_session(settings.database_path, message.from_user.id)
     if ended["status"] == "session_ended":
         await _notify_partner(
@@ -148,6 +155,9 @@ async def relay_chat_message(message: Message) -> None:
     partner_id = await get_active_partner(settings.database_path, message.from_user.id)
     if partner_id is None:
         await message.answer("You are not in an active chat. Send /find to meet someone.")
+        return
+    allowed, _ = await allow_action(settings.database_path, message.from_user.id, "message", 1)
+    if not allowed:
         return
     try:
         await message.bot.copy_message(
