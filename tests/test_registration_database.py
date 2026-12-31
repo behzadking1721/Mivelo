@@ -5,6 +5,7 @@ import sqlite3
 
 from app.database.db import (
     confirm_adult,
+    deny_underage,
     ensure_user,
     get_user,
     initialize_database,
@@ -99,6 +100,7 @@ def test_initialization_migrates_existing_users_table(tmp_path):
         user = await get_user(database_path, 123456)
         assert user is not None
         assert user["adult_confirmed_at"] is None
+        assert user["age_denied_at"] is None
         assert user["is_adult_confirmed"] == 0
 
     asyncio.run(scenario())
@@ -127,5 +129,31 @@ def test_re_registering_blocked_user_does_not_reset_block_or_age_state(tmp_path)
         assert user["is_blocked"] == 1
         assert user["is_adult_confirmed"] == 1
         assert await is_user_eligible(database_path, 765432) is False
+
+    asyncio.run(scenario())
+
+
+
+def test_underage_denial_persists_and_prevents_confirmation(tmp_path):
+    database_path = tmp_path / "mivelo.db"
+
+    async def scenario():
+        await initialize_database(database_path)
+        await ensure_user(database_path, 333444)
+
+        assert await deny_underage(database_path, 333444) is True
+        user = await get_user(database_path, 333444)
+        assert user is not None
+        assert user["age_denied_at"] is not None
+        assert user["is_adult_confirmed"] == 0
+        assert await confirm_adult(database_path, 333444) is False
+        assert await is_user_eligible(database_path, 333444) is False
+
+        # Re-running /start registration must not clear the denial.
+        await ensure_user(database_path, 333444)
+        user = await get_user(database_path, 333444)
+        assert user is not None
+        assert user["age_denied_at"] is not None
+        assert await is_user_eligible(database_path, 333444) is False
 
     asyncio.run(scenario())
