@@ -15,7 +15,7 @@ def test_profile_reports_adult_self_declaration_without_personal_metadata():
 
     assert "Registration: active" in text
     assert "18+ self-declaration confirmed" in text
-    assert "Anonymous matching: not released yet" in text
+    assert "Anonymous matching: available with /find" in text
     assert "123456" not in text
     assert "2027-01-01" not in text
 
