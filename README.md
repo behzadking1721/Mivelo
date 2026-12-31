@@ -2,71 +2,134 @@
 
 **Anonymous conversations. Real connections.**
 
-Mivelo is an anonymous one-to-one Telegram chat bot designed to help adults meet new people and have conversations without sharing their Telegram identity.
+Mivelo is an early-stage Telegram bot for anonymous one-to-one conversations between adults. It is an MVP under development and is **not ready for public launch**.
 
-> **Project status:** Early development. The repository currently contains project documentation; bot functionality is not implemented yet.
+## Current MVP capabilities
 
-## Project goals
+Implemented on the `feat/mvp-registration-safety` branch:
 
-- Match people for one-to-one anonymous conversations.
-- Keep Telegram usernames and personal details private by default.
-- Let users start, end, and switch conversations.
-- Provide block and report controls.
-- Reduce spam and abusive behavior with basic safety controls.
-- Start with a low-cost, self-hostable MVP.
+- Minimal user registration using Telegram ID only.
+- 18+ self-declaration gate (this is not independent age verification).
+- Persistent SQLite matching queue and one-to-one chat sessions.
+- FIFO matching (oldest waiting eligible user first; not random matching).
+- Message relay using Telegram's copy operation rather than forwarding attribution.
+- `/find`, `/next`, and `/stop` chat controls.
+- `/report` and `/block` controls; blocked pairs are excluded from future matching.
+- Persistent per-user cooldowns for `/find`, `/next`, and relayed messages.
+- Automated pytest suite and GitHub Actions workflow.
 
-## Planned user commands
+The `main` branch has not been merged with this work. No production deployment is configured by this project branch.
 
-| Command | Planned behavior |
+## Commands
+
+| Command | Behavior |
 | --- | --- |
-| `/start` | Register and show the welcome menu |
-| `/find` | Find a conversation partner |
+| `/start` | Register and show the 18+ self-declaration prompt |
+| `/find` | Join the waiting queue or connect to the oldest eligible user |
 | `/next` | End the current chat and search again |
-| `/stop` | End the current conversation |
-| `/profile` | View basic profile information |
-| `/settings` | Manage preferences |
-| `/help` | Show usage and safety guidance |
-| `/report` | Report the current conversation partner |
-| `/block` | Block the current conversation partner |
+| `/stop` | Leave the queue or end the current chat |
+| `/profile` | Show the basic profile response |
+| `/settings` | Show the settings response |
+| `/help` | Show help |
+| `/report` | Report the active chat partner and end the chat |
+| `/block` | Block the active chat partner and end the chat |
 
-These commands are planned interface entries; they will become functional as the corresponding features are implemented.
+## Technology
 
-## Planned technology
+- Python 3.12
+- Aiogram 3
+- SQLite via aiosqlite
+- pytest
+- Environment variables for credentials and local configuration
 
-- **Python**
-- **Aiogram 3** for the Telegram Bot API
-- **SQLite** for the initial MVP, with a data layer that can later migrate to PostgreSQL
-- **pytest** for automated tests
-- **Environment variables** for secrets and configuration
+## Local development (Windows PowerShell)
 
-## Development roadmap
+1. Install Python 3.12 and Git.
+2. Clone the development branch:
 
-1. Project structure, configuration, and documentation
-2. Database schema and user registration
-3. Anonymous matching queue and conversation relay
-4. Stop, next, profile, and settings flows
-5. Blocking, reporting, rate limits, and abuse prevention
-6. Automated tests, deployment guide, and operational checks
-7. Optional growth and monetization features
+   ```powershell
+   git clone --branch feat/mvp-registration-safety https://github.com/behzadking1721/Mivelo.git D:\AI\Mivelo
+   Set-Location D:\AI\Mivelo
+   ```
 
-The roadmap may change as the MVP is tested.
+   If the repository already exists locally, do not clone over it. Open that folder and run:
 
-## Privacy and safety principles
+   ```powershell
+   git fetch origin
+   git switch feat/mvp-registration-safety
+   git pull
+   ```
 
-- Never ask users to publish their bot token or other secrets.
-- Keep bot credentials in a local `.env` file; commit only a safe `.env.example`.
-- Do not reveal a conversation partner's Telegram username or numeric Telegram ID to the other participant.
-- Provide clear ways to stop, block, and report.
-- Design for adults (18+) and make the age requirement clear.
-- Collect only the data needed to operate the service.
+3. Create and activate a virtual environment:
 
-An anonymous chat service cannot guarantee that another person will not disclose information they receive in a conversation. Users should avoid sharing passwords, financial details, addresses, or other sensitive information.
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
 
-## Local development
+4. Install dependencies:
 
-The setup instructions will be added when the initial application code is introduced.
+   ```powershell
+   python -m pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
 
-Do not commit real bot tokens, API credentials, database files, or personal user data.
+5. Create your private environment file:
+
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+   Set `BOT_TOKEN` to the token from BotFather. Keep the token only in this local `.env` file. Never paste it into chat, commit it, or put it in screenshots. The default database path is `data/mivelo.db`.
+
+6. Run automated tests before starting the bot:
+
+   ```powershell
+   python -m pytest -q
+   ```
+
+7. Start the bot in polling mode:
+
+   ```powershell
+   python -m app.main
+   ```
+
+   Keep this terminal open while testing. Press `Ctrl+C` to stop it. Do not run a second polling instance with the same bot token at the same time.
+
+## Two-account manual test
+
+Use two Telegram accounts that you control. Start the local bot once, then:
+
+1. Open the bot from each account and send `/start`.
+2. Each account must independently confirm that it is 18 or older. Do not use this test as proof of age assurance for a public service.
+3. From account A, send `/find`; it should enter the waiting queue.
+4. From account B, send `/find`; both accounts should receive a connection message.
+5. Send harmless test text from A and verify it arrives in B; reply from B and verify it arrives in A.
+6. Send a harmless test photo and verify delivery.
+7. Test `/next` and `/stop` in separate sessions.
+8. Test `/report` and `/block` only with accounts you control; after blocking, the pair should not match again.
+9. Send rapid repeated messages and repeated `/find`/`/next` commands to confirm cooldown behavior. Safety commands `/stop`, `/report`, and `/block` must remain available.
+
+Record each result and any error without sharing bot tokens, personal messages, or account identifiers.
+
+## Privacy and safety limitations
+
+- The database stores Telegram IDs because the bot needs them for routing and moderation; it does not intentionally store Telegram usernames or profile names.
+- Reports store minimal participant/session metadata, not message text.
+- The bot cannot prevent users from voluntarily sharing identifying details in text, images, contact cards, or other media. Test only with harmless content and warn users not to share sensitive information.
+- Copying a Telegram message avoids forwarding attribution, but it does not make user-supplied content anonymous if that content itself identifies the sender.
+- The 18+ step is self-declaration only, not independent age verification.
+- Matching is FIFO, not random.
+- The current moderation workflow does not yet include a staffed review process or a production abuse-response policy.
+
+Do not launch publicly until real two-account testing, operational monitoring, age-assurance decisions, moderation procedures, privacy review, and deployment hardening are complete.
+
+## Secrets and local data
+
+- Keep credentials in `.env`; never commit tokens or API credentials.
+- Local `.env`, `data/`, and SQLite database files are ignored by Git.
+- Do not upload real user data or private chat content to the repository.
 
 ## License
 
