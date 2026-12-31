@@ -231,3 +231,6 @@ data/
 *.sqlite
 *.sqlite3
 *.db-journal
+
+# Mivelo database backups contain sensitive account identifiers
+backups/
