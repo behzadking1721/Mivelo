@@ -10,7 +10,7 @@ Implemented on the `feat/mvp-registration-safety` branch:
 
 - All bot features are private-chat-only: onboarding, age confirmation, profile/settings, account deletion, chat commands, moderation commands, and message relay reject group/supergroup messages.
 - 18+ self-declaration gate (this is not independent age verification); an under-18 denial is persisted and prevents another age prompt until account deletion.
-- Persistent SQLite matching queue and one-to-one chat sessions.
+- Persistent SQLite matching queue and one-to-one chat sessions; queue entries and active sessions are retained across bot restarts when the same database file is reused. Restart recovery is covered by automated tests.
 - FIFO matching (oldest waiting eligible user first; not random matching).
 - Plain-text-only message relay using Telegram's copy operation rather than forwarding attribution.
 - Rejection of media/structured payloads and forwarded messages in the MVP.
